@@ -1,16 +1,17 @@
 export default {
   // Global page headers: https://go.nuxtjs.dev/config-head
   head: {
-    title: 'Seth Church | Software Engineer',
+    title: 'Seth Church | Web Developer',
     meta: [
       { charset: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { hid: 'description', name: 'description', content: 'Hey There! I\'m a Creative Software Developer with a passion for designing and building applications. Looking to collab? Check out my portfolio and get in touch.' },
-      { hid: 'og:description', name: 'og:description', content: 'Hey There! I\'m a Creative Software Developer with a passion for designing and building applications. Looking to collab? Check out my portfolio and get in touch.' },
-      { hid: 'og:title', name: 'og:title', content: 'Seth Church\'s Portfolio Website' },
-      { hid: 'og:site_name', name: 'og:site_name', content: 'Seth Church | Software Developer' },
-      { hid: 'og:image', property:'og:image', name: 'image', content: '//sethchurch.dev/thumb_img.png' },
-      { hid: 'apple-mobile-web-app-title', name: 'apple-mobile-web-app-title', content: 'Seth Church | Software Developer' },
+      { hid: 'og:description', property: 'og:description', content: 'Hey There! I\'m a Creative Software Developer with a passion for designing and building applications. Looking to collab? Check out my portfolio and get in touch.' },
+      { hid: 'og:title', property: 'og:title', content: 'Seth Church\'s Portfolio Website' },
+      { hid: 'og:site_name', property: 'og:site_name', content: 'Seth Church | Web Developer' },
+      { hid: 'og:type', property: 'og:type', content: 'website' },
+      { hid: 'og:image', property: 'og:image', content: 'https://sethchurch.dev/thumb_img.png' },
+      { hid: 'apple-mobile-web-app-title', name: 'apple-mobile-web-app-title', content: 'Seth Church | Web Developer' },
       { name: 'format-detection', content: 'telephone=no' },
       { name: 'robots', content: 'index, follow'}
     ],

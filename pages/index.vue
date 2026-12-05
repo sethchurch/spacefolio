@@ -169,46 +169,128 @@ export default {
         return [ringArray, ringRadArray];
       }
 
-      const createSphere = (radius, color) => {
+      const createSphere = (radius, material) => {
         const geometry = new THREE.SphereGeometry(radius, 30, 30);
-        const material = new THREE.MeshBasicMaterial({color: color}); 
         const sphere = new THREE.Mesh( geometry, material);
         return sphere;
+      }
+
+      // soft white dot fading to transparent, shared by the sun's glow and the stars
+      const createGlowTexture = () => {
+        const size = 128;
+        const glowCanvas = document.createElement('canvas');
+        glowCanvas.width = glowCanvas.height = size;
+        const ctx = glowCanvas.getContext('2d');
+        const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        gradient.addColorStop(0.4, 'rgba(255, 255, 255, 0.35)');
+        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, size, size);
+        return new THREE.CanvasTexture(glowCanvas);
+      }
+
+      // Int Texture -> THREE.Points
+      // scatters faint stars on a shell far outside the rings
+      const createStars = (count, texture) => {
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+        const star = new THREE.Vector3();
+
+        for (let i = 0; i < count; i++) {
+          star.randomDirection().multiplyScalar(50 + Math.random() * 40);
+          star.toArray(positions, i * 3);
+          // random brightness so the field doesn't look uniform
+          colors.fill(0.3 + Math.random() * 0.7, i * 3, i * 3 + 3);
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        const material = new THREE.PointsMaterial({
+          map: texture, color: 0xa9c8ff, vertexColors: true, size: 4, sizeAttenuation: false,
+          transparent: true, opacity: 0.9, depthWrite: false
+        });
+        return new THREE.Points(geometry, material);
       }
 
       const canvas = document.querySelector('#landingCanvas');
       const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera( 75, 2, 0.1, 100);
+      const pixelRatio = Math.min(window.devicePixelRatio, 2);
 
-      renderer.setClearColor(0x0b0c0d); 
+      renderer.setClearColor(0x0b0c0d);
+      renderer.setPixelRatio(pixelRatio);
       camera.position.set(2, -3, 5)
 
       const [rings, ringsRadius] = getRingList(15);
-      
-      const sunMesh = createSphere(1.4, 0xd88b0f);
-      const planetMesh = createSphere(0.2, 0x163E66);
+      const glowTexture = createGlowTexture();
+
+      const sunMesh = createSphere(1.4, new THREE.MeshBasicMaterial({color: 0xd88b0f}));
+      const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture, color: 0xd88b0f, transparent: true, opacity: 0.4,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      const SUN_GLOW_SIZE = 4.3;
+      sunMesh.add(sunGlow);
+      // the sun lights the planets; ambient is kept high so the night side is only a soft shade darker
+      sunMesh.add(new THREE.PointLight(0xffe9c4, 0.75));
+      scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+      const stars = createStars(500, glowTexture);
+
+      // Int Number Color Number -> THREE.Mesh
+      // puts a planet on the given ring; it is a child of the ring so it follows the ring's wobble
+      const createPlanet = (ringIndex, radius, color, phase) => {
+        const planet = createSphere(radius, new THREE.MeshLambertMaterial({color}));
+        const orbit = ringsRadius[ringIndex];
+        // outer planets orbit slower (Kepler's third law)
+        planet.userData = { orbit, phase, speed: Math.pow(ringsRadius[0] / orbit, 1.5) };
+        rings[ringIndex].add(planet);
+        return planet;
+      }
+
+      const planets = [
+        createPlanet(0, 0.2, 0x2a6cb0, 0),
+        createPlanet(1, 0.32, 0xa76b0b, 2.2),
+        createPlanet(2, 0.26, 0x1670c8, 4.4),
+      ];
+
+      const planetRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.4, 0.55, 48),
+        new THREE.MeshBasicMaterial({color: 0x1C91FF, side: THREE.DoubleSide, transparent: true, opacity: 0.35})
+      );
+      // tilted away from the camera so it reads as a thin ellipse rather than a circle
+      planetRing.rotation.set(-0.5, 0.3, 0);
+      planets[2].add(planetRing);
 
       scene.add(sunMesh);
-      scene.add(planetMesh);
+      scene.add(stars);
 
       for (let ring of rings) {
         scene.add(ring);
       }
-      
-      renderer.setPixelRatio(window.devicePixelRatio * 4);
-      renderer.render(scene, camera);
-      
-      // start planet in correct position
-      planetMesh.position.set(Math.cos(0) * ringsRadius[0], Math.sin(0) * ringsRadius[0], 0);
-      
+
       const CAM_OFFSET_X = 1;
       const CAM_OFFSET_Y = -4;
       const SUN_LERP_SPEED = 0.05;
       const CAMERA_LERP_SPEED = 0.02;
 
       function render(time) {
+        // page was left: free the WebGL context instead of rendering to a detached canvas forever
+        if (!canvas.isConnected) return renderer.dispose();
+
         time *= 0.001;
+
+        // keep the drawing buffer matched to the canvas' size on screen so the scene stays sharp
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        if (width && height && (canvas.width !== Math.floor(width * pixelRatio) || canvas.height !== Math.floor(height * pixelRatio))) {
+          renderer.setSize(width, height, false);
+          camera.aspect = width / height;
+          camera.updateProjectionMatrix();
+        }
 
         const BOUNCE = Math.sin(time / 5) / 3;
         const bounceWithMouseOffset = BOUNCE + mouse.y;
@@ -219,16 +301,19 @@ export default {
         for (let [ringIndex, ring] of rings.entries()) {
           const ORBIT_LERP_SPEED = (0.005 * rings.length) / ((ringIndex + 1) * 2);
           ring.position.lerp(new THREE.Vector3(ring.x, ring.y, bounceWithMouseOffset), ORBIT_LERP_SPEED);
-
-          if(ringIndex != 0) continue;
-          const effectiveRadius = ringsRadius[ringIndex];
-          planetMesh.position.set(Math.cos(time) * effectiveRadius, Math.sin(time) * effectiveRadius, planetMesh.position.z);
-          planetMesh.position.lerp(new THREE.Vector3(planetMesh.position.x, planetMesh.position.y, bounceWithMouseOffset), ORBIT_LERP_SPEED);
         }
 
+        for (let planet of planets) {
+          const { orbit, phase, speed } = planet.userData;
+          const angle = time * speed + phase;
+          planet.position.set(Math.cos(angle) * orbit, Math.sin(angle) * orbit, 0);
+        }
+
+        // slow breathing glow and a barely noticeable drift of the stars
+        sunGlow.scale.setScalar(SUN_GLOW_SIZE + Math.sin(time * 0.8) * 0.2);
+        stars.rotation.z = time * 0.004;
+
         camera.lookAt(new THREE.Vector3(sunMesh.position.x - 2, sunMesh.position.y + 1, sunMesh.position.z));
-        camera.aspect = canvas.clientWidth / canvas.clientHeight;
-        camera.updateProjectionMatrix();
         renderer.render(scene, camera);
         requestAnimationFrame(render);
       }
@@ -236,7 +321,7 @@ export default {
       requestAnimationFrame(render);
     },
     animateJobTitle() {
-      const index = Math.floor(Math.random() * this.titleList.length - 1);
+      const index = Math.floor(Math.random() * (this.titleList.length - 1));
 
       // get title from list but dont include already selected title
       let selectedTitle = this.titleList.filter(el => el !== this.jobTitle)[index].split('');
@@ -266,7 +351,7 @@ export default {
   },
   head() {
     return {
-      title: `Seth Church | ${ this.jobTitle }`,
+      title: 'Seth Church | Web Developer',
       meta: [
         {
           hid: 'description',

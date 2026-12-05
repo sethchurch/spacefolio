@@ -85,21 +85,44 @@ export default {
     bindShipToScrollOffset() {
       const ship = document.querySelector(".work__ship");
 
-      const extractPercentFromCSS = (stringProp) => {
-        try {
-          return parseInt(stringProp.replace("%", ""));
-        } catch (e) {
-          return 0;
+      const trail = ship.parentElement;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      let lastTop = ship.offsetTop;
+      let emitter = null;
+
+      // drop an exhaust particle at the ship's tail for as long as it keeps moving
+      const emitParticle = () => {
+        const top = ship.offsetTop;
+        if (top === lastTop) {
+          clearInterval(emitter);
+          emitter = null;
+          return;
         }
+        // tail sits 26% from the leading edge of the ship art, on the side it's moving away from
+        const tailOffset = ship.offsetHeight * (top < lastTop ? 0.74 : 0.26);
+        lastTop = top;
+
+        const particle = document.createElement("span");
+        particle.className = "work__particle";
+        particle.style.top = `${top + tailOffset}px`;
+        particle.style.setProperty("--drift", `${(Math.random() - 0.5) * 1.5}rem`);
+        particle.addEventListener("animationend", () => particle.remove());
+        trail.appendChild(particle);
       };
 
       window.addEventListener("scroll", () => {
+        if (!emitter && !reduceMotion) emitter = setInterval(emitParticle, 80);
+
         const offset =
           window.scrollY / (document.body.offsetHeight - window.innerHeight);
-        // rotate ship according to scroll direction and apply offset
-        const movingDownFlag =
-          extractPercentFromCSS(ship.style.top) > offset * 90;
-        ship.style.transform = `rotate(${movingDownFlag ? 180 : 0}deg)`;
+        // scroll only sets the target; the ship faces whichever way it has to travel
+        // to get there from where it is right now (art points down by default)
+        const targetTop = offset * 0.9 * trail.offsetHeight;
+        const currentTop = ship.offsetTop;
+        if (Math.abs(targetTop - currentTop) >= 1) {
+          ship.style.transform = `rotate(${targetTop < currentTop ? 180 : 0}deg)`;
+        }
         ship.style.top = `${offset * 90}%`;
       });
     },

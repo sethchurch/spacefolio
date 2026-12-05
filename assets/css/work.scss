@@ -1,3 +1,5 @@
+@import 'variables';
+
 .work {
     height: 100%;
     &__trail {
@@ -15,6 +17,26 @@
         top: 0;
         z-index: 3;
         transition: top 1.5s cubic-bezier(.25, .35, .3, 1);
+    }
+
+    // particles are created from JS, so they need ::v-deep to match inside scoped styles
+    &__trail ::v-deep .work__particle {
+        position: absolute;
+        z-index: 2;
+        width: 0.25rem;
+        height: 0.25rem;
+        border-radius: 50%;
+        background-color: $orange;
+        opacity: 0.5;
+        pointer-events: none;
+        animation: particle-fade 0.6s ease-out forwards;
+    }
+
+    @keyframes particle-fade {
+        to {
+            opacity: 0;
+            transform: translateX(var(--drift)) scale(0.2);
+        }
     }
 
     &__portfolio-container {
